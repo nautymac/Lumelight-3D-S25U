@@ -76,4 +76,8 @@
     <string name="glass_err_request">Camera request failed: %1$s</string>
     <string name="glass_err_session_cfg">Camera session setup failed</string>
     <string name="glass_err_session">Camera session failed: %1$s</string>
+    <string name="glass_auto_tilt_on">Auto tilt on</string>
+    <string name="glass_auto_tilt_off">Auto tilt off</string>
+    <string name="glass_auto_menu_open">Auto ‹</string>
+    <string name="glass_auto_menu_closed">Auto ›</string>
 </resources>

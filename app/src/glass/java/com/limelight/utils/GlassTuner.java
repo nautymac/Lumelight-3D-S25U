@@ -64,6 +64,7 @@ final class GlassTuner extends FrameLayout {
     private final Handler repeat = new Handler(Looper.getMainLooper());
 
     private final Button toggle;
+    private final LinearLayout[] rows = new LinearLayout[4];
     private LinearLayout panel;     // 버튼의 람다가 읽으므로 final 이 아니다
     private boolean syncing;
 
@@ -104,7 +105,43 @@ final class GlassTuner extends FrameLayout {
         LayoutParams tl = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30),
                 Gravity.TOP | Gravity.END);
         tl.setMargins(0, dp(8), dp(8), 0);
-        addView(toggle, tl);
+        // 자동 (v20.2.8): shows or hides 자동 기울기 켬/끔, left of 3D 조절.
+        final android.content.SharedPreferences tp = c.getSharedPreferences("glass_tilt", Context.MODE_PRIVATE);
+        final Button auto = smallButton(c);
+        final Runnable showAuto = () -> {
+            boolean on = GlassLens.autoTilt;
+            auto.setText(on ? com.limelight.R.string.glass_auto_tilt_on : com.limelight.R.string.glass_auto_tilt_off);
+            auto.setBackground(round(on ? 0x991E6FD9 : 0x99202020));
+        };
+        showAuto.run();
+        auto.setOnClickListener(v -> {
+            GlassLens.autoTilt = !GlassLens.autoTilt;
+            tp.edit().putBoolean("auto_tilt", GlassLens.autoTilt).apply();
+            showAuto.run();
+        });
+        final Button fold = smallButton(c);
+        fold.setBackground(round(0x99202020));
+        final Runnable showFold = () -> {
+            boolean open = tp.getBoolean("auto_menu", false);
+            fold.setText(open ? com.limelight.R.string.glass_auto_menu_open : com.limelight.R.string.glass_auto_menu_closed);
+            auto.setVisibility(open ? VISIBLE : GONE);
+        };
+        showFold.run();
+        fold.setOnClickListener(v -> {
+            tp.edit().putBoolean("auto_menu", !tp.getBoolean("auto_menu", false)).apply();
+            showFold.run();
+        });
+        LinearLayout bar = new LinearLayout(c);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+        al.rightMargin = dp(8);
+        bar.addView(auto, al);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30));
+        fl.rightMargin = dp(8);
+        bar.addView(fold, fl);
+        bar.addView(toggle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        addView(bar, tl);
 
         panel = new LinearLayout(c);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -115,8 +152,10 @@ final class GlassTuner extends FrameLayout {
         for (int i : new int[]{BOOST, CONTRAST, GAP, PHASE}) {
             text[i] = label();
             seek[i] = seekBar(i);
-            panel.addView(row(i));
+            rows[i] = row(i);
+            panel.addView(rows[i]);
         }
+        rows[GAP].setVisibility(GONE);   // the weave no longer follows the eyes' position (v20.2.8)
 
         LayoutParams pl = new LayoutParams(dp(360), ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
@@ -134,6 +173,19 @@ final class GlassTuner extends FrameLayout {
         value[BOOST] = clamp(BOOST, boost);
         value[CONTRAST] = clamp(CONTRAST, contrast);
         sync();
+    }
+
+    private Button smallButton(Context c) {
+        Button b = new Button(c);
+        b.setAllCaps(false);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        b.setTextColor(Color.WHITE);
+        b.setMinWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumWidth(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        return b;
     }
 
     void setOpen(boolean open) {

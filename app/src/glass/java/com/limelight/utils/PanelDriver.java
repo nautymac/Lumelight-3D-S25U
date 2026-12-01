@@ -83,11 +83,14 @@ public final class PanelDriver {
         Log.i(TAG, String.format(Locale.US, "S25 film: pixel %.4f mm, pitch %.5f slant %.5f phase %.3f gap %.2f",
                 pixelMm, GlassLens.pitch, GlassLens.slant, GlassLens.phase, GlassLens.gap));
 
+        GlassLens.autoTilt = appContext.getSharedPreferences("glass_tilt", Context.MODE_PRIVATE)
+                .getBoolean("auto_tilt", true);
         tracker = new EyeTracker(appContext, settings, s -> {
             if (s.valid) {
                 GlassLens.eyeX = s.xMm;
                 GlassLens.eyeY = s.yMm;
                 GlassLens.eyeZ = s.zMm;
+                GlassLens.eyeRoll = s.rollDeg;
                 GlassLens.eyeValid = true;
             }
         });

@@ -17,11 +17,31 @@ import android.opengl.GLES20;
  * {@link #GLSL} and {@link #apply}.
  *
  * Lens model (all in screen pixels, gl_FragCoord): phase = fract((q.x + q.y * slant) / pitch
- * + phase0), with q = p + E k - C k0 - p (k - k0), k = gap / eye distance, k0 = gap /
- * reference distance, E the eye position and C the screen centre. The calibration holds for
- * an eye straight ahead at the reference distance; tracking adds only the change from there.
+ * + phase0 + tilt), with q = p + (C - p)(s - s0), s = STRETCH_GAP / eye distance, s0 =
+ * STRETCH_GAP / STRETCH_REFERENCE_MM, C the screen centre. Since v20.2.8 the weave no longer
+ * follows the eyes' position (held still it was steadier); the camera gives the distance
+ * (stretch) and the tilt of the eye line (자동 기울기, see AUTO_SLOPE).
  */
 public final class GlassLens {
+    /** Eye line against the screen's x axis, degrees (glass flavour); NaN if unknown. */
+    public static volatile float eyeRoll = Float.NaN;
+    /**
+     * 자동 기울기 (v20.2.8): 3D on this film broke within 2-3 degrees of turning the phone like
+     * a wheel, or tilting the head. The phase moves AUTO_SLOPE of a period per degree of the
+     * eye line, centred on AUTO_CENTER_DEG and capped at AUTO_RANGE_DEG from there (measured
+     * on an S25 Ultra with the SpatialGlass film). On by default; the glass driver loads it.
+     */
+    public static final float AUTO_SLOPE = -0.018f;
+    public static final float AUTO_CENTER_DEG = -1.9f;
+    public static final float AUTO_RANGE_DEG = 8f;
+    public static volatile boolean autoTilt = true;
+    /**
+     * Distance stretch: the stripe period seen through the film changes with the eye
+     * distance. -4.86 px with the pitch exact at 344 mm was measured with a mirror on this
+     * phone and film (as in DepthFlix S25 Ultra v1.4.2).
+     */
+    public static final float STRETCH_GAP = -4.86f;
+    public static final float STRETCH_REFERENCE_MM = 344f;
 
     /** True on the glass build once its driver is up. */
     public static volatile boolean enabled = false;
@@ -131,7 +151,8 @@ public final class GlassLens {
             "uniform vec2 u_glEye;\n" +
             "uniform float u_glK;\n" +
             "uniform vec2 u_glRef;\n" +
-            "uniform float u_glK0;\n" +
+            "uniform float u_glS;\n" +      // stretch gap / eye distance
+            "uniform float u_glS0;\n" +     // stretch gap / the distance the pitch is exact at
             "uniform float u_glSwap;\n" +
             "uniform vec2 u_glOrigin;\n" +   // view's bottom-left on the panel, panel pixels
             "uniform float u_glBoost;\n" +
@@ -146,7 +167,7 @@ public final class GlassLens {
             "  l = glassTone(l);\n" +
             "  r = glassTone(r);\n" +
             "  vec2 p = gl_FragCoord.xy + u_glOrigin;\n" +
-            "  vec2 q = p + u_glEye * u_glK - u_glRef * u_glK0 - p * (u_glK - u_glK0);\n" +
+            "  vec2 q = p + (u_glEye - u_glRef) * u_glK + (u_glRef - p) * (u_glS - u_glS0);\n" +
             "  float ph = fract((q.x + q.y * u_glSlant) / u_glPitch + u_glPhase);\n" +
             "  vec3 wl = texture2D(s_glWeave, vec2(ph, 0.25)).rgb;\n" +
             "  vec3 wr = texture2D(s_glWeave, vec2(ph, 0.75)).rgb;\n" +
@@ -187,23 +208,31 @@ public final class GlassLens {
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "u_glOrigin"), ox, oy);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glPitch"), pitch);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glSlant"), slant);
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glPhase"), phase);
+        float tilt = 0f;
+        float roll = eyeRoll;
+        if (autoTilt && tracking && eyeValid && !Float.isNaN(roll)) {
+            tilt = AUTO_SLOPE * Math.max(-AUTO_RANGE_DEG, Math.min(AUTO_RANGE_DEG, roll - AUTO_CENTER_DEG));
+        }
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glPhase"), phase + tilt);
         float k = 0f;
-        float k0 = 0f;
+        float st = 0f;
+        float st0 = 0f;
         float ex = 0f;
         float ey = 0f;
         float z = eyeZ;
         if (tracking && eyeValid && z > 50f) {
             float mm = pixelMm;
-            k = gap / (z / mm);
-            k0 = gap / (REFERENCE_DISTANCE_MM / mm);
+            k = 0f;   // the weave stays put (v20.2.8); see the class comment
+            st = STRETCH_GAP / (z / mm);
+            st0 = STRETCH_GAP / (STRETCH_REFERENCE_MM / mm);
             ex = width / 2f + eyeX / mm;
             ey = height / 2f + eyeY * trackY / mm;
         }
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "u_glEye"), ex, ey);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glK"), k);
         GLES20.glUniform2f(GLES20.glGetUniformLocation(program, "u_glRef"), width / 2f, height / 2f);
-        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glK0"), k0);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glS"), st);
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glS0"), st0);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glSwap"), swap ? 1f : 0f);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glBoost"), boost);
         GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "u_glContrast"), contrast);

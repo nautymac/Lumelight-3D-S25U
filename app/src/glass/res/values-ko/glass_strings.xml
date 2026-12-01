@@ -71,4 +71,8 @@
     <string name="glass_err_request">카메라 요청 실패: %1$s</string>
     <string name="glass_err_session_cfg">카메라 세션 구성 실패</string>
     <string name="glass_err_session">카메라 세션 실패: %1$s</string>
+    <string name="glass_auto_tilt_on">자동 기울기 켬</string>
+    <string name="glass_auto_tilt_off">자동 기울기 끔</string>
+    <string name="glass_auto_menu_open">자동 ‹</string>
+    <string name="glass_auto_menu_closed">자동 ›</string>
 </resources>

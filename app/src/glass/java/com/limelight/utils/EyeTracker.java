@@ -78,6 +78,8 @@ final class EyeTracker {
         float xMm;
         float yMm;
         float zMm;
+        /** Eye line against the screen's x axis, degrees (smoothed); NaN until irises are seen. */
+        float rollDeg = Float.NaN;
         RectF face;          // mirror-view normalised 0..1
         PointF eye;          // mirror-view normalised 0..1
         Bitmap thumb;        // mirror-view greyscale camera image, for the debug overlay
@@ -156,6 +158,9 @@ final class EyeTracker {
     // across the picture. Real viewing distance changes slowly: smooth it much harder than
     // x/y (0.15 Hz floor, opening up only for deliberate moves).
     private final OneEuro fz = new OneEuro(0.15, 0.004);
+    /** Angle of the line between the irises against the screen's x axis (deg), see State.rollDeg. */
+    private final OneEuro froll = new OneEuro(2.0, 0.3);
+    private volatile float sroll = Float.NaN;
     private volatile Bitmap thumb;
     private long lastThumb;
     private int frames;
@@ -540,6 +545,14 @@ final class EyeTracker {
 
             sx = (float) fx.filter(x, ts);
             sy = (float) fy.filter(y, ts);
+            // Eye line against the screen: the head tilted, or the phone turned like a wheel.
+            float ldx = (b.x - a.x) * 2f * tanX;
+            float ldy = -(b.y - a.y) * 2f * tanY;
+            if (ldx < 0) {
+                ldx = -ldx;
+                ldy = -ldy;
+            }
+            sroll = (float) froll.filter(Math.toDegrees(Math.atan2(ldy, ldx)), ts);
             predict(ts);
             valid = true;
 
@@ -655,6 +668,7 @@ final class EyeTracker {
         s.xMm = landmarker != null ? px : sx;
         s.yMm = landmarker != null ? py : sy;
         s.zMm = sz;
+        s.rollDeg = sroll;
         listener.onUpdate(s);
     }
 
